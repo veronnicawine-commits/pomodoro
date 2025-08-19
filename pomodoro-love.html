@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pomodoro Love Timer</title>
+  <style>
+    :root{--bg1:#ffe6f0; --bg2:#fffdf7; --accent:#ff5fa2; --accent2:#6c5ce7; --text:#2e2a36;}
+    *{box-sizing:border-box}
+    body{margin:0; min-height:100vh; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans', 'Helvetica Neue', Arial; background: radial-gradient(1200px 800px at 80% -10%, #ffd1e8, transparent 60%), linear-gradient(160deg, var(--bg1), var(--bg2)); color:var(--text); display:flex; align-items:center; justify-content:center; padding:24px}
+    .card{width:100%; max-width:520px; background:white; border-radius:24px; box-shadow: 0 20px 40px rgba(0,0,0,.08); padding:24px; position:relative; overflow:hidden}
+    .badge{font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:#fff; background:linear-gradient(90deg, var(--accent), #ffa6c9); border-radius:999px; display:inline-block; padding:6px 10px;}
+    h1{margin:10px 0 0; font-size:26px}
+    .timer{font-size:64px; font-weight:700; letter-spacing:2px; text-align:center; margin:14px 0 8px}
+    .sub{ text-align:center; opacity:.7; margin-bottom:16px}
+    .controls{display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin:10px 0 12px}
+    button{appearance:none; border:none; border-radius:999px; padding:12px 18px; font-weight:600; cursor:pointer; box-shadow: 0 8px 20px rgba(0,0,0,.06); transition: transform .06s ease; }
+    button:active{transform:translateY(1px)}
+    .btn-primary{background:linear-gradient(90deg,var(--accent),#ff8dc7); color:#fff}
+    .btn-secondary{background:#f2f0ff; color:var(--accent2)}
+    .btn-ghost{background:#fff2f7; color:var(--accent)}
+    .progress{height:10px; background:#f6f6f8; border-radius:999px; overflow:hidden; margin:6px 0 16px}
+    .progress > div{height:100%; width:0%; background:linear-gradient(90deg, var(--accent), var(--accent2)); transition:width .3s ease}
+    .msg{ background:#fff7fb; border:1px dashed #ffd1ea; padding:12px 14px; border-radius:14px; margin:6px 0 0; min-height:48px}
+    footer{font-size:12px; opacity:.6; text-align:center; margin-top:14px}
+    .hearts{position:absolute; inset:0; pointer-events:none; overflow:hidden}
+    .heart{position:absolute; bottom:-20px; font-size:16px; animation:float 4s ease-in infinite; opacity:.6}
+    @keyframes float{ 
+      0%{transform:translateY(0) scale(.8)}
+      100%{transform:translateY(-120vh) scale(1.6); opacity:0}
+    }
+    .small{font-size:12px; opacity:.8}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="hearts" id="hearts"></div>
+    <span class="badge" id="modeBadge">Focus</span>
+    <h1>Pomodoro Love Timer</h1>
+    <div class="timer" id="display">25:00</div>
+    <div class="sub small">Untuk <span id="name">my boy</span> — “Satu sesi, satu langkah lebih dekat ke mimpi.”</div>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="controls">
+      <button class="btn-primary" id="startPause">Start</button>
+      <button class="btn-secondary" id="reset">Reset</button>
+      <button class="btn-ghost" id="toggle">Focus 25 ↔ Break 5</button>
+    </div>
+    <div class="msg" id="message">Klik Start dan aku bakal cheer kamu 💖</div>
+    <footer>Completed today: <span id="count">0</span> • Tips: tekan Toggle untuk ganti ke break.</footer>
+  </div>
+
+  <script>
+  (() => {
+    const WORK_MIN = 25, BREAK_MIN = 5;
+    let isBreak = false;
+    let total = WORK_MIN * 60;
+    let remaining = total;
+    let interval = null;
+    const el = {
+      display: document.getElementById('display'),
+      bar: document.getElementById('bar'),
+      message: document.getElementById('message'),
+      startPause: document.getElementById('startPause'),
+      reset: document.getElementById('reset'),
+      toggle: document.getElementById('toggle'),
+      modeBadge: document.getElementById('modeBadge'),
+      count: document.getElementById('count'),
+      hearts: document.getElementById('hearts'),
+      name: document.getElementById('name'),
+    };
+
+    const messages = {
+      work: [
+        "Proud of you! Fokus bentar, hasilnya panjang 🫶",
+        "Aku di sini, cheering tiap detik kamu belajar ✨",
+        "Minum air dulu, terus lanjut ya! 💧",
+        "Kamu bisa. Pelan tapi konsisten 💪",
+        "Satu paragraf lagi, gas! 📚"
+      ],
+      break: [
+        "Good job! Saatnya tarik napas dulu 😌",
+        "Stretching 30 detik? Let's go 🧘‍♂️",
+        "Minum air, lihat jauh 20 detik 👀",
+        "Jalan kecil-kecil 1 menit? 🚶",
+        "Bangga banget sama kamu 🥹"
+      ],
+      finishWork: [
+        "Sesi selesai! Kamu hebat. Break time! 🎉",
+        "Ding! Kamu bikin aku bangga. Istirahat dulu ya 💖",
+      ],
+      finishBreak: [
+        "Break selesai! Ayo lanjut, kamu pasti bisa ✨",
+        "Recharge complete. Back to focus, sayang! ⚡"
+      ]
+    };
+
+    function fmt(s) {
+      const m = Math.floor(s/60).toString().padStart(2,'0');
+      const sec = Math.floor(s%60).toString().padStart(2,'0');
+      return `${m}:${sec}`;
+    }
+
+    function setMode(b) {
+      isBreak = b;
+      total = (isBreak ? BREAK_MIN : WORK_MIN) * 60;
+      remaining = total;
+      document.title = (isBreak? 'Break ' : 'Focus ') + fmt(remaining) + ' — Pomodoro Love';
+      el.modeBadge.textContent = isBreak ? 'Break' : 'Focus';
+      el.display.textContent = fmt(remaining);
+      el.bar.style.width = '0%';
+      el.message.textContent = pick(isBreak ? messages.break : messages.work);
+      el.toggle.textContent = isBreak ? `Break ${BREAK_MIN} ↔ Focus ${WORK_MIN}` : `Focus ${WORK_MIN} ↔ Break ${BREAK_MIN}`;
+      spawnHearts(10);
+    }
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function tick() {
+      remaining--;
+      if (remaining < 0) {
+        clearInterval(interval);
+        interval = null;
+        el.startPause.textContent = 'Start';
+        const doneMsg = isBreak ? pick(messages.finishBreak) : pick(messages.finishWork);
+        el.message.textContent = doneMsg;
+        if (!isBreak) {
+          const c = Number(localStorage.getItem('pomodoroCount') || 0) + 1;
+          localStorage.setItem('pomodoroCount', c);
+          el.count.textContent = c;
+        }
+        setTimeout(() => setMode(!isBreak), 1000);
+        spawnHearts(30);
+        return;
+      }
+      el.display.textContent = fmt(remaining);
+      document.title = (isBreak? 'Break ' : 'Focus ') + fmt(remaining) + ' — Pomodoro Love';
+      const pct = 100 * (1 - remaining/total);
+      el.bar.style.width = `${pct}%`;
+      if (remaining % 30 === 0) { // every 30s drop a fresh message
+        el.message.textContent = pick(isBreak ? messages.break : messages.work);
+        spawnHearts(6);
+      }
+    }
+
+    function start() {
+      if (interval) return;
+      interval = setInterval(tick, 1000);
+      el.startPause.textContent = 'Pause';
+      spawnHearts(8);
+    }
+
+    function pause() {
+      clearInterval(interval);
+      interval = null;
+      el.startPause.textContent = 'Start';
+    }
+
+    function spawnHearts(n=5) {
+      const w = el.hearts.clientWidth;
+      for (let i=0;i<n;i++){
+        const h = document.createElement('div');
+        h.className = 'heart';
+        h.textContent = Math.random() < .5 ? '💖' : '💘';
+        h.style.left = Math.random()*w + 'px';
+        h.style.animationDuration = (3 + Math.random()*3) + 's';
+        h.style.fontSize = (12 + Math.random()*24) + 'px';
+        el.hearts.appendChild(h);
+        setTimeout(()=> h.remove(), 5000);
+      }
+    }
+
+    el.startPause.addEventListener('click', () => interval ? pause() : start());
+    el.reset.addEventListener('click', () => { pause(); setMode(isBreak); spawnHearts(6); });
+    el.toggle.addEventListener('click', () => { pause(); setMode(!isBreak); });
+    document.addEventListener('visibilitychange', ()=> { if (document.hidden && interval) spawnHearts(4); });
+
+    // init
+    el.count.textContent = Number(localStorage.getItem('pomodoroCount') || 0);
+    setMode(false);
+
+    // Optional: ganti nama panggilan dengan edit span#name di HTML
+  })();
+  </script>
+</body>
+</html>
+
